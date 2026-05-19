@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EPUB Black-Box Fixer · reMarkable</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,300..900,0..100,0..1&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root {
+    --paper: #f4efe6;
+    --paper-warm: #ebe3d5;
+    --ink: #1a1612;
+    --ink-soft: #3a342c;
+    --ink-faint: #837868;
+    --rule: #d8cfbe;
+    --accent: #b8341c;
+    --accent-soft: #d4634a;
+    --success: #2d5016;
+    --shadow: 0 1px 0 rgba(26, 22, 18, 0.06);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Fraunces', Georgia, serif;
+    font-variation-settings: 'opsz' 14, 'SOFT' 30;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+
+  body {
+    background-image:
+      radial-gradient(circle at 1px 1px, rgba(26, 22, 18, 0.04) 1px, transparent 0);
+    background-size: 24px 24px;
+  }
+
+  .page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 64px 32px 96px;
+  }
+
+  /* Masthead --- newspaper-style */
+  header {
+    border-top: 4px double var(--ink);
+    border-bottom: 1px solid var(--ink);
+    padding: 24px 0 18px;
+    margin-bottom: 48px;
+    position: relative;
+  }
+
+  .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  h1 {
+    font-family: 'Fraunces', serif;
+    font-variation-settings: 'opsz' 144, 'wght' 500, 'SOFT' 0, 'WONK' 1;
+    font-size: clamp(40px, 7vw, 64px);
+    line-height: 0.95;
+    letter-spacing: -0.02em;
+    margin-bottom: 18px;
+  }
+
+  h1 em {
+    font-style: italic;
+    font-variation-settings: 'opsz' 144, 'wght' 400, 'SOFT' 100, 'WONK' 1;
+    color: var(--accent);
+  }
+
+  .tagline {
+    font-size: 17px;
+    color: var(--ink-soft);
+    font-style: italic;
+    max-width: 540px;
+    font-variation-settings: 'opsz' 24, 'wght' 350;
+  }
+
+  /* The "What this does" note */
+  .lede {
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--ink-soft);
+    margin-bottom: 40px;
+    padding: 20px 24px;
+    background: var(--paper-warm);
+    border-left: 3px solid var(--accent);
+    position: relative;
+  }
+
+  .lede strong { color: var(--ink); font-variation-settings: 'wght' 600; }
+  .lede code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    background: rgba(26, 22, 18, 0.06);
+    padding: 1px 6px;
+    border-radius: 2px;
+    color: var(--ink);
+  }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2px dashed var(--ink);
+    background: transparent;
+    padding: 64px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 200ms ease, border-color 200ms ease;
+    position: relative;
+    margin-bottom: 32px;
+  }
+
+  .dropzone:hover {
+    background: var(--paper-warm);
+  }
+
+  .dropzone.dragover {
+    background: var(--paper-warm);
+    border-color: var(--accent);
+    border-style: solid;
+  }
+
+  .dropzone-icon {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  .dropzone-main {
+    font-family: 'Fraunces', serif;
+    font-variation-settings: 'opsz' 36, 'wght' 400;
+    font-size: 22px;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+
+  .dropzone-main em {
+    font-style: italic;
+    color: var(--accent);
+    font-variation-settings: 'opsz' 36, 'wght' 400, 'SOFT' 100';
+  }
+
+  .dropzone-sub {
+    font-size: 13px;
+    color: var(--ink-faint);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  #fileInput { display: none; }
+
+  /* Output / log area */
+  .console {
+    margin-top: 32px;
+    padding: 24px;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.7;
+    min-height: 0;
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 400ms ease, padding 300ms ease;
+  }
+
+  .console.active {
+    max-height: 600px;
+    padding: 24px;
+    overflow-y: auto;
+  }
+
+  .console-line { display: flex; gap: 12px; }
+  .console-line .marker {
+    color: var(--accent-soft);
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .console-line.success .marker { color: #7fb069; }
+  .console-line.info .marker { color: var(--ink-faint); }
+  .console .count { color: #e6c068; }
+  .console .file { color: #a8c8e8; }
+
+  /* Download bar */
+  .download {
+    margin-top: 24px;
+    display: none;
+    padding: 28px 32px;
+    background: var(--paper-warm);
+    border: 1px solid var(--ink);
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .download.active { display: flex; }
+
+  .download-info {
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .download-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--success);
+    margin-bottom: 6px;
+  }
+
+  .download-filename {
+    font-family: 'Fraunces', serif;
+    font-size: 18px;
+    font-variation-settings: 'opsz' 24, 'wght' 500;
+    color: var(--ink);
+    word-break: break-all;
+  }
+
+  .btn {
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    padding: 14px 28px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 150ms ease, transform 100ms ease;
+    font-weight: 500;
+  }
+
+  .btn:hover { background: var(--accent); }
+  .btn:active { transform: translateY(1px); }
+
+  /* Footer note */
+  footer {
+    margin-top: 80px;
+    padding-top: 24px;
+    border-top: 1px solid var(--rule);
+    font-size: 12px;
+    color: var(--ink-faint);
+    font-family: 'JetBrains Mono', monospace;
+    line-height: 1.8;
+  }
+
+  footer a { color: var(--ink-soft); }
+
+  .ornament {
+    text-align: center;
+    color: var(--ink-faint);
+    margin: 48px 0 32px;
+    font-size: 14px;
+    letter-spacing: 0.5em;
+  }
+
+  /* Numbers in lede - hanging style */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    margin: 32px 0;
+  }
+  .stat {
+    background: var(--paper);
+    padding: 18px 20px;
+  }
+  .stat-num {
+    font-family: 'Fraunces', serif;
+    font-variation-settings: 'opsz' 96, 'wght' 400;
+    font-size: 36px;
+    line-height: 1;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .stat-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  .error {
+    color: var(--accent);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    padding: 16px;
+    border: 1px solid var(--accent);
+    background: rgba(184, 52, 28, 0.06);
+    margin-top: 16px;
+    display: none;
+  }
+  .error.active { display: block; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="eyebrow">
+      <span>Vol. I · No. 1</span>
+      <span>Local · No Upload</span>
+    </div>
+    <h1>The <em>Black-Box</em><br>EPUB Remedy</h1>
+    <p class="tagline">A small utility for a specific affliction: paragraphs rendered as solid black rectangles on the reMarkable 2.</p>
+  </header>
+
+  <div class="lede">
+    <strong>The diagnosis.</strong> Some EPUBs — particularly those converted with Calibre — contain the CSS rule
+    <code>background-color: inherit;</code> in their stylesheets. On the reMarkable 2's on-device renderer,
+    this property cascades up through ancestor elements and resolves to black, painting entire paragraphs
+    over the text. The desktop app's renderer is unaffected, which is why the book looks fine there.
+    <strong>The cure</strong> is to comment out every occurrence of that rule. This tool does so
+    automatically, in your browser. Your file never leaves your machine.
+  </div>
+
+  <label for="fileInput" class="dropzone" id="dropzone">
+    <div class="dropzone-icon">— Drop or Select —</div>
+    <div class="dropzone-main">Choose an <em>.epub</em> file</div>
+    <div class="dropzone-sub">drop it here, or click to browse</div>
+    <input type="file" id="fileInput" accept=".epub,application/epub+zip" />
+  </label>
+
+  <div class="error" id="error"></div>
+
+  <div class="console" id="console"></div>
+
+  <div class="download" id="download">
+    <div class="download-info">
+      <div class="download-label">Ready · Repaired EPUB</div>
+      <div class="download-filename" id="downloadName">—</div>
+    </div>
+    <button class="btn" id="downloadBtn">Download</button>
+  </div>
+
+  <div class="ornament">· · ·</div>
+
+  <footer>
+    Runs entirely in your browser via JSZip. No server, no telemetry, no upload. Source-readable —
+    view the page source and inspect every line. Based on the community fix originally documented by
+    SonOfLilit on r/RemarkableTablet.
+  </footer>
+
+</div>
+
+<script>
+"use strict";
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const consoleEl = document.getElementById('console');
+const downloadEl = document.getElementById('download');
+const downloadName = document.getElementById('downloadName');
+const downloadBtn = document.getElementById('downloadBtn');
+const errorEl = document.getElementById('error');
+
+let processedBlob = null;
+let processedName = '';
+
+// ---- log helpers ----
+function log(text, kind = 'info') {
+  const line = document.createElement('div');
+  line.className = 'console-line ' + kind;
+  const marker = { info: '·', success: '✓', work: '→' }[kind] || '·';
+  line.innerHTML = `<span class="marker">${marker}</span><span>${text}</span>`;
+  consoleEl.appendChild(line);
+  consoleEl.scrollTop = consoleEl.scrollHeight;
+}
+
+function showError(msg) {
+  errorEl.textContent = msg;
+  errorEl.classList.add('active');
+}
+
+function clearError() {
+  errorEl.classList.remove('active');
+}
+
+// ---- file handling ----
+dropzone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropzone.classList.add('dragover');
+});
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (file) handleFile(file);
+});
+
+async function handleFile(file) {
+  clearError();
+  downloadEl.classList.remove('active');
+  consoleEl.innerHTML = '';
+  consoleEl.classList.add('active');
+
+  if (!file.name.toLowerCase().endsWith('.epub')) {
+    consoleEl.classList.remove('active');
+    showError('That doesn\u2019t look like an EPUB file (extension should be .epub).');
+    return;
+  }
+
+  log(`Reading <span class="file">${escapeHtml(file.name)}</span> (${formatBytes(file.size)})`, 'work');
+
+  try {
+    const buffer = await file.arrayBuffer();
+    const zip = await JSZip.loadAsync(buffer);
+    log(`Unpacked archive — ${Object.keys(zip.files).length} entries`, 'info');
+
+    // Target files: .css, .html, .xhtml inside the EPUB.
+    const targetExtensions = /\.(css|x?html)$/i;
+    const pattern = /background-color\s*:\s*inherit\s*;/gi;
+
+    let filesScanned = 0;
+    let filesPatched = 0;
+    let totalReplacements = 0;
+
+    for (const path in zip.files) {
+      const entry = zip.files[path];
+      if (entry.dir) continue;
+      if (!targetExtensions.test(path)) continue;
+
+      filesScanned++;
+      const text = await entry.async('string');
+      const matches = text.match(pattern);
+      if (!matches || matches.length === 0) continue;
+
+      const patched = text.replace(pattern, (m) => `/* ${m} */`);
+      zip.file(path, patched);
+      filesPatched++;
+      totalReplacements += matches.length;
+      log(`Patched <span class="file">${escapeHtml(path)}</span> — <span class="count">${matches.length}</span> occurrence${matches.length === 1 ? '' : 's'}`, 'info');
+    }
+
+    if (totalReplacements === 0) {
+      log(`No occurrences of <code>background-color: inherit</code> found.`, 'info');
+      log(`This EPUB doesn\u2019t have the known issue — the black boxes may have a different cause.`, 'info');
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+      return;
+    }
+
+    log(`Scanned ${filesScanned} files · Patched ${filesPatched} · ${totalReplacements} rules commented out`, 'info');
+    log(`Repacking EPUB (mimetype first, uncompressed)\u2026`, 'work');
+
+    // EPUB validity requires the mimetype file to be the first entry and STORED (no compression).
+    // JSZip lets us achieve this by re-building the zip in the right order with per-file options.
+    const rebuilt = new JSZip();
+
+    // mimetype first, uncompressed
+    if (zip.files['mimetype']) {
+      const mt = await zip.files['mimetype'].async('string');
+      rebuilt.file('mimetype', mt, { compression: 'STORE' });
+    } else {
+      rebuilt.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    }
+
+    // everything else, deflated
+    for (const path in zip.files) {
+      if (path === 'mimetype') continue;
+      const entry = zip.files[path];
+      if (entry.dir) {
+        rebuilt.folder(path);
+        continue;
+      }
+      const content = await entry.async('uint8array');
+      rebuilt.file(path, content, { compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    }
+
+    processedBlob = await rebuilt.generateAsync({
+      type: 'blob',
+      mimeType: 'application/epub+zip',
+    });
+
+    const baseName = file.name.replace(/\.epub$/i, '');
+    processedName = `${baseName} (rM2 fixed).epub`;
+
+    log(`Done. Output is <span class="count">${formatBytes(processedBlob.size)}</span>`, 'success');
+
+    downloadName.textContent = processedName;
+    downloadEl.classList.add('active');
+
+  } catch (err) {
+    console.error(err);
+    consoleEl.classList.remove('active');
+    showError(`Couldn\u2019t process this file: ${err.message || err}`);
+  }
+}
+
+downloadBtn.addEventListener('click', () => {
+  if (!processedBlob) return;
+  const url = URL.createObjectURL(processedBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = processedName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+// ---- utility ----
+function formatBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1024 / 1024).toFixed(2) + ' MB';
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[c]);
+}
+</script>
+</body>
+</html>
